@@ -581,47 +581,91 @@ function clearDiscovery(){
  discoveryTimers.forEach(clearTimeout);
  discoveryTimers=[];
 }
-const googleNames=['Google US English','Google UK English Female','Google UK English Male'];
+
+
+
+const preferredVoices = [
+ 'Google UK English Female',
+ 'Google UK English Male',
+ 'Google US English'
+];
+
 let noticeTimer;
+
 function populateVoices(){
- const picker=$('voicePicker');
- let list=[],error='';
- try{
-  const engine=window.speechSynthesis;
-  if(!engine||!window.SpeechSynthesisUtterance)error='Speech is unavailable in this browser.';
-  else{
-   if(synth!==engine){
-    synth=engine;
-    try{synth.addEventListener('voiceschanged',refreshVoices)}catch(e){}
+ const picker = $('voicePicker');
+ let list = [], error = '';
+
+ try {
+  const engine = window.speechSynthesis;
+
+  if (!engine || !window.SpeechSynthesisUtterance) {
+   error = 'Speech is unavailable in this browser.';
+  } else {
+   if (synth !== engine) {
+    synth = engine;
+    synth.addEventListener('voiceschanged', refreshVoices);
    }
-   const available=synth.getVoices();
-   list=googleNames.map(name=>available.find(v=>v.name===name)).filter(Boolean);
+
+   const available = synth.getVoices();
+   const english = available.filter(v =>
+    /^en(-|_)/i.test(v.lang)
+   );
+
+   list = [
+    ...preferredVoices
+     .map(name => english.find(v => v.name === name))
+     .filter(Boolean),
+    ...english.filter(v =>
+     !preferredVoices.includes(v.name)
+    )
+   ];
   }
- }catch(e){error='Could not load Google voices. Check Chrome and try again.'}
- if(list.length!==englishVoices.length||list.some((v,i)=>v.name!==englishVoices[i].name)){
-  picker.options.length=0;
-  for(const v of list)picker.add(new Option(v.name,v.name));
-  statusText('');
+ } catch(e) {
+  error = 'Could not load narrator voices.';
  }
- englishVoices=list;
- // Only an unset preference may receive an initial voice. Never replace a saved choice.
- if(!voiceName&&list.length)voiceName=list[0].name;
- const index=list.findIndex(v=>v.name===voiceName);
- picker.disabled=!list.length;
- picker.selectedIndex=index;
- $('voiceAvailability').textContent=error||(!list.length?'No Google English voices detected. Check Chrome and your connection.':
-  index<0?'Saved voice unavailable. Choose a Google voice.':'');
- if(index>=0)clearDiscovery();
- return index>=0;
+
+ const changed = list.length !== englishVoices.length ||
+  list.some((v,i) => v.name !== englishVoices[i]?.name);
+
+ if (changed) {
+  picker.options.length = 0;
+  for (const v of list) {
+   picker.add(new Option(`${v.name} (${v.lang})`, v.name));
+  }
+ }
+
+ englishVoices = list;
+
+ if (!list.some(v => v.name === voiceName) && list.length) {
+  voiceName = list[0].name;
+ }
+
+ const index = list.findIndex(v => v.name === voiceName);
+
+ picker.disabled = !list.length;
+ picker.selectedIndex = index;
+
+ $('voiceAvailability').textContent =
+  error || (!list.length
+   ? 'No English voices available. Check device voice settings.'
+   : '');
+
+ if (index >= 0) clearDiscovery();
+
+ return index >= 0;
 }
+
+
 function refreshVoices(){
- if(populateVoices()||discoveryTimers.length)return;
- // One bounded burst per refresh, even when the browser sends no change event.
- for(const delay of [250,500,1000,2000,5000]){
-  const timer=setTimeout(()=>{
-   discoveryTimers=discoveryTimers.filter(id=>id!==timer);
+ if (populateVoices() || discoveryTimers.length) return;
+
+ for (const delay of [250,500,1000,2000,5000]) {
+  const timer = setTimeout(() => {
+   discoveryTimers = discoveryTimers.filter(id => id !== timer);
    populateVoices();
-  },delay);
+  }, delay);
+
   discoveryTimers.push(timer);
  }
 }
